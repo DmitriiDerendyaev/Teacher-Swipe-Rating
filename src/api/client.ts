@@ -38,7 +38,9 @@ export function getSessionId(): string | null {
 }
 
 function apiBaseUrl(): string {
-  return (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "http://localhost:8080";
+  const env = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "";
+  const trimmed = env.trim();
+  return trimmed.length > 0 ? trimmed : "http://localhost:8080";
 }
 
 async function apiFetch(path: string, init?: RequestInit): Promise<Response> {

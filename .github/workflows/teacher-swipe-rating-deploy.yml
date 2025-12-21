@@ -1,0 +1,110 @@
+name: Build and Deploy Teacher Swipe Rating (PWA) to VPS
+
+on:
+  push:
+    branches:
+      - develop
+      - feature/*
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: Teacher-Swipe-Rating/package-lock.json
+
+      - name: Install dependencies and build
+        working-directory: Teacher-Swipe-Rating
+        env:
+          # Build-time env (from GitHub Secrets).
+          # If empty/missing, the app falls back to http://localhost:8080 (see src/api/client.ts)
+          VITE_API_BASE_URL: ${{ secrets.VITE_API_BASE_URL }}
+          # Not required by frontend напрямую (photoUrl приходит от backend),
+          # but оставляем по вашему стандарту, чтобы совпадало с backend secret S3_PUBLIC_ENDPOINT.
+          VITE_S3_PUBLIC_ENDPOINT: ${{ secrets.S3_PUBLIC_ENDPOINT }}
+        run: |
+          npm ci
+          npm run build
+          rm -rf github-actions/dist
+          mkdir -p github-actions/dist
+          cp -r dist/* github-actions/dist/
+
+      - name: Upload deploy artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: react-deploy
+          path: Teacher-Swipe-Rating/github-actions/dist
+          retention-days: 1
+
+  deploy:
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Download deploy artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: react-deploy
+          path: ./deploy
+
+      - name: Install sshpass
+        run: sudo apt-get update && sudo apt-get install -y sshpass
+
+      - name: Deploy to VPS
+        env:
+          SSH_USER: ${{ secrets.VPS_USER }}
+          SSH_HOST: ${{ secrets.VPS_HOST }}
+          SSH_PASSWORD: ${{ secrets.VPS_PASSWORD }}
+
+          # Optional secrets:
+          # - VPS_APP_DIR: remote folder where github-actions/ will live
+          # - VPS_FRONT_PORT: explicit external port for nginx container (e.g. 7666)
+          # - VPS_FRONT_PORT_SUFFIX: if set (e.g. 666), external port becomes 7${suffix} => 7666
+          VPS_APP_DIR: ${{ secrets.VPS_APP_DIR }}
+          VPS_FRONT_PORT: ${{ secrets.VPS_FRONT_PORT }}
+          VPS_FRONT_PORT_SUFFIX: ${{ secrets.VPS_FRONT_PORT_SUFFIX }}
+        run: |
+          set -euo pipefail
+
+          APP_DIR="${VPS_APP_DIR:-~/teacher-swipe-rating}"
+
+          if [ -n "${VPS_FRONT_PORT:-}" ]; then
+            FRONT_PORT="${VPS_FRONT_PORT}"
+          else
+            SUFFIX="${VPS_FRONT_PORT_SUFFIX:-666}"
+            FRONT_PORT="7${SUFFIX}"
+          fi
+
+          echo "Remote app dir: $APP_DIR"
+          echo "Frontend port: $FRONT_PORT"
+
+          # Prepare folders on VPS
+          sshpass -p "$SSH_PASSWORD" ssh -o StrictHostKeyChecking=no "$SSH_USER@$SSH_HOST" "mkdir -p $APP_DIR/github-actions/dist"
+
+          # Copy built dist + Dockerfile + nginx.conf
+          sshpass -p "$SSH_PASSWORD" scp -o StrictHostKeyChecking=no -r ./deploy/* "$SSH_USER@$SSH_HOST:$APP_DIR/github-actions/dist/"
+          sshpass -p "$SSH_PASSWORD" scp -o StrictHostKeyChecking=no Teacher-Swipe-Rating/Dockerfile "$SSH_USER@$SSH_HOST:$APP_DIR/github-actions/Dockerfile"
+          sshpass -p "$SSH_PASSWORD" scp -o StrictHostKeyChecking=no Teacher-Swipe-Rating/nginx.conf "$SSH_USER@$SSH_HOST:$APP_DIR/github-actions/nginx.conf"
+
+          # Build and run container on VPS
+          sshpass -p "$SSH_PASSWORD" ssh -o StrictHostKeyChecking=no "$SSH_USER@$SSH_HOST" "
+            set -e
+            cd $APP_DIR/github-actions
+            docker stop teacher-swipe-rating || true
+            docker rm teacher-swipe-rating || true
+            docker rmi teacher-swipe-rating:latest || true
+            docker build -t teacher-swipe-rating:latest .
+            docker run -d --name teacher-swipe-rating -p ${FRONT_PORT}:80 --restart unless-stopped teacher-swipe-rating:latest
+          "
+
+
+
