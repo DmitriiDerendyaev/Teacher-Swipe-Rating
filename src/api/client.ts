@@ -11,6 +11,7 @@ export type NextTeacherResponse = {
 };
 
 export type SwipeValue = "LIKE" | "DISLIKE";
+export type SwipeStatus = "RECORDED" | "IGNORED";
 
 const STORAGE_KEY = "tsr.sessionId";
 let inMemorySessionId: string | null = null;
@@ -37,6 +38,15 @@ export function getSessionId(): string | null {
   return getStoredSessionId() ?? inMemorySessionId;
 }
 
+export function clearSessionId() {
+  inMemorySessionId = null;
+  try {
+    window.localStorage.removeItem(STORAGE_KEY);
+  } catch {
+    // ignore
+  }
+}
+
 function apiBaseUrl(): string {
   const env = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "";
   const trimmed = env.trim();
@@ -58,23 +68,51 @@ async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
 
 export async function fetchNextTeacher(): Promise<Teacher> {
   const res = await apiFetch("/api/teachers/next", { method: "GET" });
+  if (res.status === 204 || res.status === 404 || res.status === 410) {
+    throw new NoMoreTeachersError();
+  }
   if (!res.ok) throw new Error(`GET /api/teachers/next failed: ${res.status}`);
   const json = (await res.json()) as NextTeacherResponse;
   if (json?.sessionId) setStoredSessionId(json.sessionId);
+  if (!json?.teacher || typeof json.teacher.id !== "number") {
+    throw new NoMoreTeachersError();
+  }
   return json.teacher;
 }
 
-export function postSwipe(teacherId: number, value: SwipeValue): void {
+class NoMoreTeachersError extends Error {
+  code = "NO_MORE_TEACHERS" as const;
+  constructor() {
+    super("NO_MORE_TEACHERS");
+  }
+}
+
+export function isNoMoreTeachersError(err: unknown): boolean {
+  return (
+    err instanceof NoMoreTeachersError ||
+    (typeof err === "object" &&
+      err !== null &&
+      "code" in err &&
+      (err as { code?: unknown }).code === "NO_MORE_TEACHERS")
+  );
+}
+
+export async function postSwipe(teacherId: number, value: SwipeValue): Promise<SwipeStatus | null> {
   // Fire-and-forget. UI must NOT wait for this response.
-  void apiFetch("/api/swipes", {
+  try {
+    const res = await apiFetch("/api/swipes", {
     method: "POST",
     headers: {
       "Content-Type": "application/json"
     },
     body: JSON.stringify({ teacherId, value })
-  }).catch(() => {
-    // silent
-  });
+    });
+    if (!res.ok) return null;
+    const json = (await res.json()) as { status?: SwipeStatus };
+    return json?.status === "RECORDED" || json?.status === "IGNORED" ? json.status : null;
+  } catch {
+    return null;
+  }
 }
 
 

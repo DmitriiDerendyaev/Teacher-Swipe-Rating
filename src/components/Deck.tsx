@@ -16,7 +16,8 @@ function clamp01(n: number) {
 
 export function Deck() {
   // 1 current + up to 2 undercards => 2–3 cards visible/ready
-  const { current, upcoming, advance, recordSwipe } = useTeacherQueue(2);
+  const { current, upcoming, ended, advance, recordSwipe, finishNow, resetSession, ensurePrefetch } =
+    useTeacherQueue(2);
 
   const stageRef = useRef<HTMLDivElement | null>(null);
   const activeRef = useRef<HTMLDivElement | null>(null);
@@ -43,9 +44,18 @@ export function Deck() {
 
   const [leaving, setLeaving] = useState<Leaving | null>(null);
   const [locked, setLocked] = useState(false);
+  const [showIntro, setShowIntro] = useState(false);
 
   const under1 = upcoming[0] ?? null;
   const under2 = upcoming[1] ?? null;
+  const finished = ended && current.id === -1;
+
+  const setStageVars = useCallback((like: number, dislike: number) => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    stage.style.setProperty("--like", String(like));
+    stage.style.setProperty("--dislike", String(dislike));
+  }, []);
 
   const setHintOpacities = useCallback((like: number, dislike: number) => {
     const l = likeHintRef.current;
@@ -58,6 +68,8 @@ export function Deck() {
     const dislikeOn = dislike > 0.02;
     const textOn = like > 0.18 || dislike > 0.18;
 
+    setStageVars(like, dislike);
+
     if (l) {
       l.style.opacity = String(like);
       l.classList.toggle(styles.hintOn, likeOn);
@@ -69,7 +81,7 @@ export function Deck() {
     if (t) t.classList.toggle(styles.textOn, textOn);
     if (bad) bad.style.opacity = String(dislike);
     if (good) good.style.opacity = String(like);
-  }, []);
+  }, [setStageVars]);
 
   const resetActiveStyle = useCallback(
     (animated: boolean) => {
@@ -103,7 +115,9 @@ export function Deck() {
   const commitSwipe = useCallback(
     (teacher: Teacher, value: SwipeValue, dx: number, dy: number) => {
       // Do NOT wait for API. Fire in background.
-      recordSwipe(teacher, value);
+      void recordSwipe(teacher, value).then((status) => {
+        if (status === "IGNORED") finishNow();
+      });
 
       const stageW = stageRef.current?.clientWidth ?? window.innerWidth;
       const flyX = Math.sign(dx || (value === "LIKE" ? 1 : -1)) * (stageW * 1.25);
@@ -142,11 +156,12 @@ export function Deck() {
       // Cleanup
       window.setTimeout(() => setLeaving(null), 220);
     },
-    [advance, recordSwipe, resetActiveStyle]
+    [advance, finishNow, recordSwipe, resetActiveStyle]
   );
 
   const onPointerDown = useCallback(
     (e: PointerEvent<HTMLDivElement>) => {
+      if (showIntro || finished) return;
       if (locked) return;
       const el = activeRef.current;
       if (!el) return;
@@ -243,6 +258,32 @@ export function Deck() {
     setHintOpacities(0, 0);
   }, [current.id, setHintOpacities]);
 
+  // Intro popup: show once per device.
+  useEffect(() => {
+    try {
+      const seen = window.localStorage.getItem("tsr.seenIntro");
+      if (!seen) setShowIntro(true);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const closeIntro = useCallback(() => {
+    try {
+      window.localStorage.setItem("tsr.seenIntro", "1");
+    } catch {
+      // ignore
+    }
+    setShowIntro(false);
+  }, []);
+
+  const startNewSession = useCallback(() => {
+    resetSession();
+    setTimeout(() => {
+      void ensurePrefetch();
+    }, 0);
+  }, [ensurePrefetch, resetSession]);
+
   const activeCardHandlers = useMemo(
     () => ({
       onPointerDown,
@@ -256,6 +297,7 @@ export function Deck() {
   return (
     <div className={styles.root}>
       <div className={styles.stage} ref={stageRef}>
+        <div className={styles.bgWash} />
         {/* Swipe hints live "in the shadow" around the active card, not inside it */}
         <div
           ref={likeHintRef}
@@ -299,6 +341,32 @@ export function Deck() {
         {leaving ? (
           <div className={`${styles.layer} ${styles.leaving}`} style={leaving.style}>
             <TeacherCard teacher={leaving.teacher} />
+          </div>
+        ) : null}
+
+        {showIntro ? (
+          <div className={styles.overlay}>
+            <div className={styles.modal} role="dialog" aria-modal="true">
+              <h3 className={styles.modalTitle}>Честная оценка преподавателей ИГМА</h3>
+              <p className={styles.modalText}>
+                Этот сервис помогает честно оценить всех преподавателей ИГМА и оставить свой голос.
+              </p>
+              <button className={styles.cta} onClick={closeIntro} type="button">
+                Начать
+              </button>
+            </div>
+          </div>
+        ) : null}
+
+        {finished ? (
+          <div className={styles.overlay}>
+            <div className={styles.modal} role="dialog" aria-modal="true">
+              <h3 className={styles.modalTitle}>На сегодня преподаватели закончились</h3>
+              <p className={styles.modalText}>Можно открыть новую сессию и продолжить.</p>
+              <button className={styles.cta} onClick={startNewSession} type="button">
+                Открыть новую сессию
+              </button>
+            </div>
           </div>
         ) : null}
       </div>
