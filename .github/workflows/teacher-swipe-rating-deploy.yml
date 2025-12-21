@@ -5,6 +5,7 @@ on:
     branches:
       - develop
       - feature/*
+      - main 
 
 jobs:
   build:
@@ -18,10 +19,9 @@ jobs:
         with:
           node-version: 20
           cache: npm
-          cache-dependency-path: Teacher-Swipe-Rating/package-lock.json
+          cache-dependency-path: package-lock.json
 
       - name: Install dependencies and build
-        working-directory: Teacher-Swipe-Rating
         env:
           # Build-time env (from GitHub Secrets).
           # If empty/missing, the app falls back to http://localhost:8080 (see src/api/client.ts)
@@ -40,7 +40,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: react-deploy
-          path: Teacher-Swipe-Rating/github-actions/dist
+          path: github-actions/dist
           retention-days: 1
 
   deploy:
@@ -75,7 +75,9 @@ jobs:
         run: |
           set -euo pipefail
 
-          APP_DIR="${VPS_APP_DIR:-~/teacher-swipe-rating}"
+          # Default target folder on VPS (per your server layout):
+          # /home/homic/igma-smash/web
+          APP_DIR="${VPS_APP_DIR:-/home/homic/igma-smash/web}"
 
           if [ -n "${VPS_FRONT_PORT:-}" ]; then
             FRONT_PORT="${VPS_FRONT_PORT}"
@@ -92,8 +94,8 @@ jobs:
 
           # Copy built dist + Dockerfile + nginx.conf
           sshpass -p "$SSH_PASSWORD" scp -o StrictHostKeyChecking=no -r ./deploy/* "$SSH_USER@$SSH_HOST:$APP_DIR/github-actions/dist/"
-          sshpass -p "$SSH_PASSWORD" scp -o StrictHostKeyChecking=no Teacher-Swipe-Rating/Dockerfile "$SSH_USER@$SSH_HOST:$APP_DIR/github-actions/Dockerfile"
-          sshpass -p "$SSH_PASSWORD" scp -o StrictHostKeyChecking=no Teacher-Swipe-Rating/nginx.conf "$SSH_USER@$SSH_HOST:$APP_DIR/github-actions/nginx.conf"
+          sshpass -p "$SSH_PASSWORD" scp -o StrictHostKeyChecking=no Dockerfile "$SSH_USER@$SSH_HOST:$APP_DIR/github-actions/Dockerfile"
+          sshpass -p "$SSH_PASSWORD" scp -o StrictHostKeyChecking=no nginx.conf "$SSH_USER@$SSH_HOST:$APP_DIR/github-actions/nginx.conf"
 
           # Build and run container on VPS
           sshpass -p "$SSH_PASSWORD" ssh -o StrictHostKeyChecking=no "$SSH_USER@$SSH_HOST" "
