@@ -1,10 +1,11 @@
 .card {
   width: min(92vw, 420px);
-  border-radius: 22px;
-  background: var(--card);
+  border-radius: 26px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(248, 250, 252, 0.98));
+  border: 1px solid rgba(15, 23, 42, 0.06);
   box-shadow:
-    0 30px 60px rgba(2, 6, 23, 0.35),
-    0 12px 20px rgba(2, 6, 23, 0.22);
+    0 34px 80px rgba(2, 6, 23, 0.35),
+    0 14px 24px rgba(2, 6, 23, 0.22);
   overflow: hidden;
   will-change: transform, opacity;
 }
@@ -32,7 +33,7 @@
 
 .name {
   margin: 0;
-  font-size: 20px;
+  font-size: 21px;
   line-height: 1.2;
   letter-spacing: -0.01em;
   font-weight: 750;
