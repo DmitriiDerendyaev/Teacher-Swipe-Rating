@@ -1,0 +1,47 @@
+.root {
+  height: 100%;
+  width: 100%;
+  display: grid;
+  place-items: center;
+  padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+}
+
+.stage {
+  position: relative;
+  width: min(92vw, 420px);
+  height: min(86vh, 740px);
+  display: grid;
+  place-items: center;
+  touch-action: none;
+  user-select: none;
+}
+
+.layer {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
+.under {
+  transform: translate3d(0, 10px, 0) scale(0.985);
+  opacity: 0.96;
+  filter: saturate(0.98);
+}
+
+.under2 {
+  transform: translate3d(0, 20px, 0) scale(0.97);
+  opacity: 0.9;
+  filter: saturate(0.96);
+}
+
+.active {
+  will-change: transform, opacity;
+}
+
+.leaving {
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+
+

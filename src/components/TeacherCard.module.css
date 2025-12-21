@@ -1,0 +1,50 @@
+.card {
+  width: min(92vw, 420px);
+  border-radius: 22px;
+  background: var(--card);
+  box-shadow:
+    0 30px 60px rgba(2, 6, 23, 0.35),
+    0 12px 20px rgba(2, 6, 23, 0.22);
+  overflow: hidden;
+  will-change: transform, opacity;
+}
+
+.photo {
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  object-fit: cover;
+  display: block;
+  background: #e2e8f0;
+}
+
+.photoPlaceholder {
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  background:
+    radial-gradient(900px 700px at 30% 20%, rgba(59, 130, 246, 0.25), rgba(0, 0, 0, 0) 55%),
+    radial-gradient(900px 700px at 70% 85%, rgba(124, 58, 237, 0.18), rgba(0, 0, 0, 0) 55%),
+    linear-gradient(180deg, #e2e8f0, #cbd5e1);
+}
+
+.body {
+  padding: 16px 16px 18px;
+}
+
+.name {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  font-weight: 750;
+  color: var(--text);
+}
+
+.dept {
+  margin: 6px 0 0;
+  font-size: 14px;
+  line-height: 1.2;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+
